@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Approval Request Generator</title>
+<style>
+  /* Layout: form card on top, live 4:5 letter preview below, export buttons between. */
+  :root {
+    --bg: #f4f3ef;
+    --panel: #ffffff;
+    --fg: #1d1d1f;
+    --muted: #6b6b70;
+    --line: #dcdad2;
+    --gold: #b8922a;
+    --gold-ink: #ffffff;
+    --field: #fbfaf6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17160f; --panel: #211f16; --fg: #f1efe6; --muted: #a9a595;
+      --line: #3a372a; --field: #2a271b; color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.4 "DejaVu Sans", Verdana, system-ui, sans-serif;
+    padding: 20px max(16px, env(safe-area-inset-left, 0px)) 40px max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap { max-width: 760px; margin: 0 auto; display: grid; gap: 18px; }
+  h1 { font-size: 20px; margin: 0; }
+  .sub { color: var(--muted); margin: 2px 0 0; font-size: 13px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .grid .full { grid-column: 1 / -1; }
+  label { display: grid; gap: 5px; font-size: 12px; color: var(--muted); letter-spacing: .03em; text-transform: uppercase; }
+  input, select {
+    font: inherit; font-size: 16px; color: var(--fg); background: var(--field);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; width: 100%; min-width: 0;
+    text-transform: none; letter-spacing: 0;
+  }
+  input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); margin: 0 0 12px; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  details .grid { margin-top: 12px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  button {
+    font: inherit; font-weight: 700; font-size: 15px; cursor: pointer;
+    background: var(--gold); color: var(--gold-ink); border: 0; border-radius: 8px; padding: 12px 18px; flex: 1 1 140px;
+  }
+  button.alt { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+  button:disabled { opacity: .6; cursor: wait; }
+  .status { min-height: 1.2em; font-size: 13px; color: var(--muted); }
+  .stage { position: relative; width: 100%; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #fff; }
+
+  /* ===== The letter (fixed 1080x1350, scaled down for preview, exported at full size) ===== */
+  .letter {
+    position: absolute; top: 0; left: 0; width: 1080px; height: 1350px; transform-origin: 0 0;
+    background: #fff; color: #1d1d1f; font-family: "DejaVu Sans", Verdana, Geneva, sans-serif;
+    padding: 62px 80px 0 80px;
+  }
+  .letter .bar { position: absolute; left: 0; right: 0; height: 12px; background: #c0952a; }
+  .letter .bar.top { top: 0; } .letter .bar.bot { bottom: 0; }
+  .letter .ttl { font-size: 36px; font-weight: 700; letter-spacing: .01em; margin: 0; line-height: 1.2; }
+  .letter .ttl-sub { font-size: 22px; color: #5d5d5d; margin: 12px 0 0; }
+  .letter hr { border: 0; border-top: 1px solid #dcdcdc; margin: 42px 0 38px; }
+  .letter .to { font-size: 21px; font-weight: 700; margin: 0 0 8px; }
+  .letter .nm { font-size: 25px; font-weight: 700; margin: 0 0 8px; }
+  .letter .ln { font-size: 21px; color: #333; line-height: 30px; margin: 0; }
+  .letter .subj { font-size: 21px; font-weight: 700; line-height: 32px; margin: 42px 0 0; width: 640px; }
+  .letter p.t { font-size: 21px; line-height: 32px; margin: 0; width: 520px; }
+  .letter .greet { margin-top: 36px !important; }
+  .letter .para { margin-top: 18px !important; }
+  .letter .box { margin-top: 34px; border: 2px solid #b8922a; border-radius: 14px; padding: 22px 30px 20px; }
+  .letter .box .hd { color: #b8922a; font-weight: 700; font-size: 20px; letter-spacing: .02em; margin: 0 0 10px; }
+  .letter .row { display: grid; grid-template-columns: 570px 1fr; font-size: 20px; line-height: 36px; }
+  .letter .row b { font-weight: 700; }
+  .letter .after { margin-top: 16px !important; }
+  .letter .await { margin-top: 30px !important; }
+  .letter .thx { margin-top: 18px !important; }
+
+  @media (max-width: 520px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Approval Request Generator</h1>
+    <p class="sub">Change the values, check the preview, then download as image or PDF.</p>
+  </header>
+
+  <section class="panel">
+    <h2>Details</h2>
+    <div class="grid">
+      <label>Jewellery type
+        <select id="type">
+          <option>Gold</option><option>Diamond</option><option>Platinum</option>
+        </select>
+      </label>
+      <label>Weight (gms)
+        <input id="grams" type="text" inputmode="decimal" value="0">
+      </label>
+      <label>Barcode making charge (%)
+        <input id="mc" type="text" inputmode="decimal" placeholder="e.g. 20">
+      </label>
+      <label>Normal discount (%)
+        <input id="nd" type="text" inputmode="decimal" value="3">
+      </label>
+      <label>Additional discount requested (%)
+        <input id="ad" type="text" inputmode="decimal" value="2">
+      </label>
+      <label>Total discount required (%) from barcode
+        <input id="td" type="text" value="" readonly tabindex="-1" placeholder="Auto: normal + additional">
+      </label>
+    </div>
+    <details style="margin-top:14px">
+      <summary>Recipient</summary>
+      <div class="grid">
+        <label class="full">Name <input id="rn" type="text" value="JOSEPH KP"></label>
+        <label>Designation <input id="rd" type="text" value="Head of Sales"></label>
+        <label>Office <input id="ro" type="text" value="Corporate Office, Thrissur"></label>
+      </div>
+    </details>
+  </section>
+
+  <section class="panel">
+    <div class="actions">
+      <button id="btnImg">Download image</button>
+      <button id="btnPdf" class="alt">Download PDF</button>
+      <button id="btnMail" class="alt">Sent to Josephettan</button>
+    </div>
+    <p class="status" id="status" role="status"></p>
+  </section>
+
+  <div class="stage" id="stage">
+    <div class="letter" id="letter">
+      <div class="bar top"></div>
+      <h1 class="ttl">APPROVAL REQUEST</h1>
+      <p class="ttl-sub" id="o-sub"></p>
+      <hr>
+      <p class="to">To:</p>
+      <p class="nm" id="o-rn"></p>
+      <p class="ln" id="o-rd"></p>
+      <p class="ln" id="o-ro"></p>
+      <p class="subj" id="o-subj"></p>
+      <p class="t greet">Respected Sir,</p>
+      <p class="t para" id="o-body"></p>
+      <div class="box">
+        <p class="hd">DETAILS</p>
+        <div class="row"><span>Barcode Making Charge:</span><b id="o-mc"></b></div>
+        <div class="row"><span>Normal Discount:</span><b id="o-nd"></b></div>
+        <div class="row"><span>Additional Discount Requested:</span><b id="o-ad"></b></div>
+        <div class="row"><span>Total Discount Required:</span><b id="o-td"></b></div>
+      </div>
+      <p class="t after" id="o-after"></p>
+      <p class="t await">Awaiting your approval.</p>
+      <p class="t thx">Thank you.</p>
+      <div class="bar bot"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var statusEl = $('status');
+
+  function clean(v) { return String(v).trim().replace(/%$/, '').trim(); }
+  function pct(v) { v = clean(v); return v === '' ? '—' : v + '%'; }
+
+  function render() {
+    var type = $('type').value;
+    var grams = clean($('grams').value) || '0';
+    $('o-sub').textContent = 'Special Discount - ' + type + ' Jewellery';
+    $('o-rn').textContent = $('rn').value;
+    $('o-rd').textContent = $('rd').value;
+    $('o-ro').textContent = $('ro').value;
+    $('o-subj').textContent = 'Subject: Approval Request for Special Discount - ' + type + ' Jewellery Sale of ' + grams + ' gms';
+    $('o-body').textContent = 'Requesting your approval for a special discount for a ' + type.toLowerCase() +
+      ' jewellery sale of ' + grams + ' gms. Customer is fully bargaining and is expecting additional discount to confirm the purchase.';
+    $('o-mc').textContent = pct($('mc').value);
+    $('o-nd').textContent = pct($('nd').value);
+    $('o-ad').textContent = pct($('ad').value);
+    var n = parseFloat(clean($('nd').value)) || 0;
+    var a = parseFloat(clean($('ad').value)) || 0;
+    var tot = Math.round((n + a) * 100) / 100;
+    $('td').value = tot + '%';
+    $('o-td').textContent = tot + '% from Barcode';
+    $('o-after').textContent = 'Kindly approve the additional ' + pct($('ad').value) + ' discount so we can close the sale of ' + grams + ' gms.';
+  }
+
+  function fit() {
+    var stage = $('stage');
+    var s = stage.clientWidth / 1080;
+    $('letter').style.transform = 'scale(' + s + ')';
+    stage.style.height = (1350 * s) + 'px';
+  }
+
+  ['type','grams','mc','nd','ad','rn','rd','ro'].forEach(function (id) {
+    $(id).addEventListener('input', render);
+    $(id).addEventListener('change', render);
+  });
+  window.addEventListener('resize', fit);
+  render(); fit();
+
+  function setStatus(t) { statusEl.textContent = t; }
+  function baseName() {
+    return 'Approval-Request-' + $('type').value + '-' + (clean($('grams').value) || '0') + 'gms';
+  }
+
+  function capture() {
+    if (!window.html2canvas) { return Promise.reject(new Error('Image library did not load. Check your internet connection and reload.')); }
+    var holder = document.createElement('div');
+    holder.style.cssText = 'position:fixed;left:-20000px;top:0;width:1080px;height:1350px;';
+    var clone = $('letter').cloneNode(true);
+    clone.removeAttribute('id');
+    clone.style.transform = 'none';
+    holder.appendChild(clone);
+    document.body.appendChild(holder);
+    return html2canvas(clone, { scale: 1, width: 1080, height: 1350, backgroundColor: '#ffffff', useCORS: true })
+      .then(function (c) { document.body.removeChild(holder); return c; },
+            function (e) { document.body.removeChild(holder); throw e; });
+  }
+
+  function save(blob, name) {
+    var a = document.createElement('a');
+    var url = URL.createObjectURL(blob);
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+
+  function busy(on) { ['btnImg','btnPdf','btnMail'].forEach(function (i) { $(i).disabled = on; }); }
+
+  $('btnImg').addEventListener('click', function () {
+    busy(true); setStatus('Preparing image…');
+    capture().then(function (c) {
+      c.toBlob(function (b) { save(b, baseName() + '.png'); setStatus('Image saved.'); busy(false); }, 'image/png');
+    }).catch(function (e) { setStatus(e.message); busy(false); });
+  });
+
+  $('btnPdf').addEventListener('click', function () {
+    busy(true); setStatus('Preparing PDF…');
+    capture().then(function (c) {
+      if (!window.jspdf) { throw new Error('PDF library did not load. Check your internet connection and reload.'); }
+      var pdf = new window.jspdf.jsPDF({ unit: 'px', format: [1080, 1350], orientation: 'portrait', compress: true });
+      pdf.addImage(c.toDataURL('image/png'), 'PNG', 0, 0, 1080, 1350);
+      pdf.save(baseName() + '.pdf');
+      setStatus('PDF saved.'); busy(false);
+    }).catch(function (e) { setStatus(e.message); busy(false); });
+  });
+
+  var MAIL_TO = 'josephkp@alukkasgroup.com';
+  var MAIL_SUBJECT = 'Attn: Josephettan | Extra Discount Request | Tenkasi';
+  function openMail() {
+    var subject = MAIL_SUBJECT;
+    var body = '';
+    var to = MAIL_TO;
+    window.location.href = 'mailto:' + to +
+      '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+  }
+
+  $('btnMail').addEventListener('click', function () {
+    busy(true); setStatus('Preparing image…');
+    capture().then(function (c) {
+      c.toBlob(function (b) {
+        save(b, baseName() + '.png');
+        setStatus('Image saved. Opening a new email: attach the saved image to it.');
+        setTimeout(function () { openMail(); busy(false); }, 700);
+      }, 'image/png');
+    }).catch(function (e) { setStatus(e.message); busy(false); });
+  });
+
+})();
+</script>
+</body>
+</html>
